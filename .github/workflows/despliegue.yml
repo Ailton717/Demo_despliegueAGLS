@@ -1,28 +1,50 @@
-name: comprobar script y preparar version
+name: Pruebas y despliegue de Inventario
 
 on:
   push:
     branches:
       - main
+  pull_request:
   workflow_dispatch:
 
 permissions:
   contents: read
 
 jobs:
-  preparar-version:
+  pruebas:
+    name: Pruebas
     runs-on: windows-latest
     steps:
-      - name: Descargar Codigo
+      - name: Descargar codigo
         uses: actions/checkout@v4
 
-      - name: configurar php
+      - name: Configurar PHP
         uses: shivammathur/setup-php@v2
         with:
           php-version: '8.2'
           coverage: none
 
-      - name: Ejecutar script
+      - name: Verificar sintaxis de los archivos PHP
+        shell: pwsh
+        run: |
+          $archivos = Get-ChildItem -Path . -Filter *.php -Recurse -File |
+                      Where-Object { $_.FullName -notlike '*\vendor\*' }
+          $errores = 0
+          foreach ($archivo in $archivos) {
+              php -l $archivo.FullName
+              if ($LASTEXITCODE -ne 0) { $errores++ }
+          }
+          if ($errores -gt 0) {
+              Write-Host "Hay $errores archivo(s) PHP con errores de sintaxis."
+              exit 1
+          }
+          Write-Host "Sintaxis correcta en $($archivos.Count) archivo(s) PHP."
+
+      - name: Ejecutar pruebas automatizadas
+        shell: pwsh
+        run: php tests/pruebas-inventario.php
+
+      - name: Ejecutar script de preparacion
         shell: pwsh
         run: ./desplegar.ps1 -RutaPHP 'php'
 
@@ -32,3 +54,33 @@ jobs:
           name: version-preparada
           path: Pruebas/index.php
           if-no-files-found: error
+
+  despliegue:
+    name: Publicar en InfinityFree
+    needs: pruebas
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    concurrency:
+      group: despliegue-infinityfree
+      cancel-in-progress: false
+    steps:
+      - name: Descargar codigo
+        uses: actions/checkout@v4
+
+      - name: Preparar archivos para publicar
+        run: |
+          mkdir -p publicar
+          cp index.php guardar.php publicar/
+          cp -r css src publicar/
+
+      - name: Subir archivos a InfinityFree
+        uses: SamKirkland/FTP-Deploy-Action@v4.4.0
+        with:
+          server: ${{ secrets.FTP_SERVER }}
+          username: ${{ secrets.FTP_USERNAME }}
+          password: ${{ secrets.FTP_PASSWORD }}
+          protocol: ftp
+          port: 21
+          local-dir: ./publicar/
+          server-dir: /htdocs/
+          dangerous-clean-slate: false

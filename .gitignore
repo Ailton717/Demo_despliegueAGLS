@@ -1,0 +1,4 @@
+# Datos generados por la aplicacion
+datos/
+# Carpeta temporal que crea el pipeline antes de subir por FTP
+publicar/

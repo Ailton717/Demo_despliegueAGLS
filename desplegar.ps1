@@ -17,5 +17,3 @@ if ($LASTEXITCODE -ne 0) {
 Copy-Item $archivoOrigen $archivoDestino -Force -ErrorAction Stop
 Write-Host "Versión publicada en el ambiente de pruebas."
 
-# (Opcional) No levantes el servidor en CI, solo verifica y copia
-# & $RutaPHP -S localhost:8000 -t .\Pruebas
