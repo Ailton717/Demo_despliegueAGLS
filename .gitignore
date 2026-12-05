@@ -1,4 +1,6 @@
 # Datos generados por la aplicacion
 datos/
+# Registros de eventos y trazas
+inventario-logs/
 # Carpeta temporal que crea el pipeline antes de subir por FTP
 publicar/

@@ -66,6 +66,8 @@ function validarProducto(string $nombre, string $cantidad): array
         $errores[] = 'La cantidad es obligatoria.';
     } elseif (!preg_match('/^-?\d+$/', $cantidad)) {
         $errores[] = 'La cantidad debe ser un numero entero.';
+    } elseif ((int) $cantidad < 0) {
+        $errores[] = 'La cantidad no puede ser negativa.';
     }
 
     return $errores;

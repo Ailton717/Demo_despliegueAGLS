@@ -9,7 +9,11 @@ declare(strict_types=1);
 $archivoTemporal = sys_get_temp_dir() . DIRECTORY_SEPARATOR . 'inventario-pruebas-' . getmypid() . '.json';
 putenv('INVENTARIO_DATOS=' . $archivoTemporal);
 
+$archivoLog = sys_get_temp_dir() . DIRECTORY_SEPARATOR . 'inventario-pruebas-' . getmypid() . '.log';
+putenv('INVENTARIO_LOGS=' . $archivoLog);
+
 require_once dirname(__DIR__) . '/src/inventario.php';
+require_once dirname(__DIR__) . '/src/registro.php';
 
 $totalPruebas = 0;
 $fallos       = [];
@@ -30,10 +34,18 @@ function comprobar(string $descripcion, bool $condicion): void
 
 function limpiarDatos(): void
 {
-    $ruta = rutaArchivoDatos();
-    if (is_file($ruta)) {
-        unlink($ruta);
+    foreach ([rutaArchivoDatos(), rutaArchivoLog()] as $ruta) {
+        if (is_file($ruta)) {
+            unlink($ruta);
+        }
     }
+}
+
+function leerLog(): string
+{
+    $ruta = rutaArchivoLog();
+
+    return is_file($ruta) ? (string) file_get_contents($ruta) : '';
 }
 
 echo "Pruebas del inventario\n";
@@ -75,11 +87,35 @@ comprobar('El nombre vacio genera error', validarProducto('   ', '3') !== []);
 comprobar('La cantidad vacia genera error', validarProducto('Leche', '') !== []);
 comprobar('La cantidad con texto genera error', validarProducto('Leche', 'diez') !== []);
 comprobar('La cantidad decimal genera error', validarProducto('Leche', '1.5') !== []);
-comprobar('La cantidad negativa es valida', validarProducto('Leche', '-2') === []);
+comprobar('La cantidad negativa genera error', validarProducto('Leche', '-2') !== []);
 comprobar('Un nombre demasiado largo genera error', validarProducto(str_repeat('a', 61), '3') !== []);
 
 // 8. El texto peligroso se escapa antes de mostrarlo.
 comprobar('El texto HTML se escapa', e('<script>') === '&lt;script&gt;');
+
+// 9. Logs: cada evento deja una linea con fecha, nivel y mensaje.
+registrarEvento('INFO', 'Producto registrado correctamente', 'abc123');
+$log = leerLog();
+comprobar('El log guarda el nivel INFO', str_contains($log, '| INFO |'));
+comprobar('El log guarda el mensaje del evento', str_contains($log, 'Producto registrado correctamente'));
+comprobar('El log guarda el identificador de la solicitud', str_contains($log, 'solicitud=abc123'));
+comprobar('El log guarda la fecha en formato ISO', (bool) preg_match('/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}/', $log));
+
+registrarEvento('WARNING', 'Registro rechazado: cantidad invalida', 'abc123');
+$log = leerLog();
+comprobar('El log guarda el nivel WARNING', str_contains($log, '| WARNING |'));
+comprobar('El log acumula los eventos sin borrar los anteriores', substr_count($log, PHP_EOL) >= 2);
+
+// 10. Trazas: cada etapa deja el identificador, el nombre y los milisegundos.
+limpiarDatos();
+$inicio = microtime(true);
+registrarEtapa('trz001', 'recepcion', $inicio);
+registrarEtapa('trz001', 'envio_redireccion', $inicio);
+$log = leerLog();
+comprobar('La traza guarda la etapa recepcion', str_contains($log, 'etapa=recepcion'));
+comprobar('La traza guarda la etapa envio_redireccion', str_contains($log, 'etapa=envio_redireccion'));
+comprobar('La traza guarda los milisegundos transcurridos', (bool) preg_match('/transcurrido_ms=\d+(\.\d+)?/', $log));
+comprobar('Las etapas de una solicitud comparten el identificador', substr_count($log, 'solicitud=trz001') === 2);
 
 limpiarDatos();
 
